@@ -1,0 +1,81 @@
+# pg_lake PoC (GCS / no LocalStack)
+# Prerequisites:
+#   1. Build images from upstream: https://github.com/Snowflake-Labs/pg_lake
+#      Requires Task (`task`). cd <pg_lake>/docker && task build:local
+#   2. Copy .env.example -> .env and set GCS_LOCATION_PREFIX
+#   3. Place a GCS-capable service account JSON at secrets/gcp-sa.json
+#
+# Start: docker compose up -d
+
+services:
+  pg_lake-postgres:
+    image: ${PG_LAKE_IMAGE:-pg_lake:local}
+    pull_policy: if_not_present
+    container_name: pg_lake
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GCS_LOCATION_PREFIX: ${GCS_LOCATION_PREFIX:?set GCS_LOCATION_PREFIX in .env}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+    volumes:
+      - ./docker/scripts/entrypoint-postgres.sh:/entrypoint-postgres.sh:ro
+      - ./docker/scripts/init-postgres.sql:/init-postgres.sql:ro
+      - ./sql:/sql:ro
+      - ./secrets/gcp-sa.json:/secrets/gcp-sa.json:ro
+      - pgduck-unix-socket-volume:/home/postgres/pgduck_socket_dir
+      - pg-shared-tmp-dir-volume:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-postgres.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "psql", "-U", "postgres", "-c", "SELECT 1"]
+      interval: 6s
+      timeout: 2s
+      start_period: 20s
+      retries: 5
+    cap_add:
+      - SYS_PTRACE
+    depends_on:
+      pgduck-server:
+        condition: service_started
+
+  pgduck-server:
+    image: ${PGDUCK_SERVER_IMAGE:-pgduck-server:local}
+    pull_policy: if_not_present
+    container_name: pgduck-server
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+      # Optional HMAC (if set, init SQL prefers these over ADC)
+      GCS_KEY_ID: ${GCS_KEY_ID:-}
+      GCS_SECRET: ${GCS_SECRET:-}
+    volumes:
+      - ./docker/scripts/entrypoint-pgduck-server.sh:/entrypoint-pgduck-server.sh:ro
+      - ./docker/scripts/init-pgduck-server.sql:/init-pgduck-server.sql:ro
+      - ./secrets/gcp-sa.json:/secrets/gcp-sa.json:ro
+      - pgduck-unix-socket-volume:/home/postgres/pgduck_socket_dir
+      - pg-shared-tmp-dir-volume:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-pgduck-server.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "psql",
+          "-p",
+          "5332",
+          "-h",
+          "/home/postgres/pgduck_socket_dir",
+          "-c",
+          "SELECT 1;",
+        ]
+      interval: 6s
+      timeout: 2s
+      start_period: 20s
+      retries: 5
+    cap_add:
+      - SYS_PTRACE
+
+volumes:
+  pgduck-unix-socket-volume:
+  pg-shared-tmp-dir-volume:

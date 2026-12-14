@@ -1,0 +1,6 @@
+.env
+secrets/*
+!secrets/.gitkeep
+!secrets/README.md
+.volume/
+*.log

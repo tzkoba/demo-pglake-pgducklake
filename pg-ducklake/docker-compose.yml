@@ -1,0 +1,37 @@
+# pg_ducklake PoC (GCS HMAC / no LocalStack / no sidecar)
+# Prerequisites:
+#   1. Copy .env.example -> .env and set GCS_LOCATION_PREFIX + HMAC
+#   2. Prefix must not overlap pg-lake (use .../pg-ducklake/)
+#
+# Start: docker compose up -d
+# Connect: docker compose exec pg-ducklake psql -U postgres
+
+services:
+  pg-ducklake:
+    image: ${PG_DUCKLAKE_IMAGE:-pgducklake/pgducklake:18-main}
+    container_name: pg-ducklake
+    ports:
+      - "${PG_PORT:-5433}:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-duckdb}
+      GCS_LOCATION_PREFIX: ${GCS_LOCATION_PREFIX:?set GCS_LOCATION_PREFIX in .env}
+      GCS_KEY_ID: ${GCS_KEY_ID:?set GCS_KEY_ID in .env}
+      GCS_SECRET: ${GCS_SECRET:?set GCS_SECRET in .env}
+      GCS_SECRET_TYPE: ${GCS_SECRET_TYPE:-gcs}
+    volumes:
+      # Official image already ships 0000-preload.sh + 0001-install-pg_ducklake.sql.
+      # Mount extras only; do not replace the whole initdb.d directory.
+      - ./docker/scripts/init-extension.sql:/docker-entrypoint-initdb.d/01-init-extension.sql:ro
+      - ./docker/scripts/init-gcs.sh:/docker-entrypoint-initdb.d/02-init-gcs.sh:ro
+      - ./sql:/sql:ro
+    command:
+      - postgres
+      - -c
+      - ducklake.maintenance_enabled=off
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 6s
+      timeout: 2s
+      start_period: 20s
+      retries: 5
