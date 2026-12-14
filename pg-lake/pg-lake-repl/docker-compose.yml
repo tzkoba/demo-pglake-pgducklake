@@ -1,0 +1,170 @@
+# pg_lake streaming replica PoC (GCS / no LocalStack)
+# Run from this directory only:
+#   cd poc/pg-lake/pg-lake-repl && docker compose up -d
+# Do not start this file from poc/pg-lake/ with -f (parent .env would leak).
+#
+# Isolation from poc/pg-lake:
+#   - compose project name pg-lake-repl
+#   - host ports 5434 / 5435
+#   - own named volumes
+#   - GCS_LOCATION_PREFIX must be a different prefix (see .env.example)
+
+name: pg-lake-repl
+
+services:
+  primary-pgduck:
+    image: ${PGDUCK_SERVER_IMAGE:-pgduck-server:local}
+    pull_policy: if_not_present
+    container_name: pg-lake-repl-primary-pgduck
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+      GCS_KEY_ID: ${GCS_KEY_ID:-}
+      GCS_SECRET: ${GCS_SECRET:-}
+    volumes:
+      - ../docker/scripts/entrypoint-pgduck-server.sh:/entrypoint-pgduck-server.sh:ro
+      - ../docker/scripts/init-pgduck-server.sql:/init-pgduck-server.sql:ro
+      - ../secrets/gcp-sa.json:/secrets/gcp-sa.json:ro
+      - primary-pgduck-socket:/home/postgres/pgduck_socket_dir
+      - primary-pgsql-tmp:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-pgduck-server.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "psql",
+          "-p",
+          "5332",
+          "-h",
+          "/home/postgres/pgduck_socket_dir",
+          "-c",
+          "SELECT 1;",
+        ]
+      interval: 6s
+      timeout: 2s
+      start_period: 20s
+      retries: 5
+    cap_add:
+      - SYS_PTRACE
+
+  primary-postgres:
+    image: ${PG_LAKE_IMAGE:-pg_lake:local}
+    pull_policy: if_not_present
+    container_name: pg-lake-repl-primary
+    ports:
+      - "${PRIMARY_PG_PORT:-5434}:5432"
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GCS_LOCATION_PREFIX: ${GCS_LOCATION_PREFIX:?set GCS_LOCATION_PREFIX in .env}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+      REPL_USER: ${REPL_USER:-replicator}
+      REPL_SLOT_NAME: ${REPL_SLOT_NAME:-standby1}
+    volumes:
+      - ./docker/scripts/entrypoint-primary.sh:/entrypoint-primary.sh:ro
+      - ../docker/scripts/init-postgres.sql:/init-postgres.sql:ro
+      - ../sql:/sql:ro
+      - ../secrets/gcp-sa.json:/secrets/gcp-sa.json:ro
+      - primary-pgduck-socket:/home/postgres/pgduck_socket_dir
+      - primary-pgdata:/home/postgres/pgsql-${PG_MAJOR:-18}/data
+      - primary-pgsql-tmp:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-primary.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "psql -U postgres -tAc \"SELECT 1 FROM pg_replication_slots WHERE slot_name='${REPL_SLOT_NAME:-standby1}'\" | grep -qx 1",
+        ]
+      interval: 6s
+      timeout: 3s
+      start_period: 40s
+      retries: 10
+    cap_add:
+      - SYS_PTRACE
+    depends_on:
+      primary-pgduck:
+        condition: service_started
+
+  standby-pgduck:
+    image: ${PGDUCK_SERVER_IMAGE:-pgduck-server:local}
+    pull_policy: if_not_present
+    container_name: pg-lake-repl-standby-pgduck
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+      GCS_KEY_ID: ${GCS_KEY_ID:-}
+      GCS_SECRET: ${GCS_SECRET:-}
+    volumes:
+      - ../docker/scripts/entrypoint-pgduck-server.sh:/entrypoint-pgduck-server.sh:ro
+      - ../docker/scripts/init-pgduck-server.sql:/init-pgduck-server.sql:ro
+      - ../secrets/gcp-sa.json:/secrets/gcp-sa.json:ro
+      - standby-pgduck-socket:/home/postgres/pgduck_socket_dir
+      - standby-pgsql-tmp:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-pgduck-server.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "psql",
+          "-p",
+          "5332",
+          "-h",
+          "/home/postgres/pgduck_socket_dir",
+          "-c",
+          "SELECT 1;",
+        ]
+      interval: 6s
+      timeout: 2s
+      start_period: 20s
+      retries: 5
+    cap_add:
+      - SYS_PTRACE
+
+  standby-postgres:
+    image: ${PG_LAKE_IMAGE:-pg_lake:local}
+    pull_policy: if_not_present
+    container_name: pg-lake-repl-standby
+    ports:
+      - "${STANDBY_PG_PORT:-5435}:5432"
+    environment:
+      PG_MAJOR: ${PG_MAJOR:-18}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-sa.json
+      PRIMARY_HOST: primary-postgres
+      PRIMARY_PORT: "5432"
+      REPL_USER: ${REPL_USER:-replicator}
+      REPL_SLOT_NAME: ${REPL_SLOT_NAME:-standby1}
+    volumes:
+      - ./docker/scripts/entrypoint-standby.sh:/entrypoint-standby.sh:ro
+      - ../sql:/sql:ro
+      - standby-pgduck-socket:/home/postgres/pgduck_socket_dir
+      - standby-pgdata:/home/postgres/pgsql-${PG_MAJOR:-18}/data
+      - standby-pgsql-tmp:/home/postgres/pgsql-${PG_MAJOR:-18}/data/base/pgsql_tmp
+    entrypoint: ["/entrypoint-standby.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "psql -U postgres -tAc 'SELECT pg_is_in_recovery()' | grep -qx t",
+        ]
+      interval: 6s
+      timeout: 3s
+      start_period: 90s
+      retries: 15
+    cap_add:
+      - SYS_PTRACE
+    depends_on:
+      primary-postgres:
+        condition: service_healthy
+      standby-pgduck:
+        condition: service_started
+
+volumes:
+  primary-pgdata:
+  primary-pgduck-socket:
+  primary-pgsql-tmp:
+  standby-pgdata:
+  standby-pgduck-socket:
+  standby-pgsql-tmp:
