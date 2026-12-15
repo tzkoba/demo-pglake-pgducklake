@@ -69,7 +69,7 @@ flowchart TB
 | 実行環境 | Docker Compose（pg_lake-postgres + pgduck_server） |
 | オブジェクトストレージ | GCS（`gs://`） |
 | Iceberg 配置先 | `pg_lake_iceberg.default_location_prefix = 'gs://<bucket>/<prefix>'` |
-| 認証 | GCP Application Default Credentials（サービスアカウント JSON 等をコンテナへマウント） |
+| 認証 | GCS HMAC（`.env` の `GCS_KEY_ID` / `GCS_SECRET`）。SA JSON / ADC は未検証（おそらく pg_lake 側。参考のみ） |
 | スケジューラ | `pg_cron` |
 | バッファ | Postgres 通常テーブル（Heap） |
 | Iceberg | `CREATE TABLE ... USING iceberg` |
@@ -88,7 +88,7 @@ ideas ドキュメントの結論どおり、pg_lake は **Postgres 内部カタ
 2. [Task](https://taskfile.dev/)（`task` コマンド）が使えること。upstream の `task build:local` に必要
 3. GCS バケットと書き込み可能なサービスアカウントがあること
 4. バケットプレフィックス（例: `gs://my-poc-bucket/pg-lake/`）を決めてあること
-5. [`.env.example`](../.env.example) を `.env` にし、`GCS_LOCATION_PREFIX` と `secrets/gcp-sa.json` を用意すること（JSON の作り方は [setup-gcp-sa.md](setup-gcp-sa.md)）
+5. [`.env.example`](../.env.example) を `.env` にし、`GCS_LOCATION_PREFIX` と GCS HMAC（`GCS_KEY_ID` / `GCS_SECRET`）を入れること。SA JSON / ADC は未検証（参考: [setup-gcp-sa.md](setup-gcp-sa.md)）
 6. upstream 公式 Docker で `pg_lake:local` / `pgduck-server:local` をビルド済みであること（イメージに `pg_cron` 同梱）。拡張は **3.5.9 以降**を推奨する。`task build:local` なら upstream の commit も記録する
 
 ### 2.5 LocalStack を外した GCS 構成（配置済み）
@@ -144,8 +144,7 @@ task build:local   # -> pg_lake:local / pgduck-server:local
 ```bash
 cd poc/pg-lake
 cp .env.example .env
-# .env の GCS_LOCATION_PREFIX を実バケットに変更
-# secrets/gcp-sa.json に GCS 書き込み可能な SA JSON を配置
+# .env の GCS_LOCATION_PREFIX と GCS HMAC（GCS_KEY_ID / GCS_SECRET）を実値に変更
 docker compose up -d
 docker compose ps   # localstack が居ないこと
 docker compose exec -T pg_lake-postgres psql -U postgres -c "SHOW pg_lake_iceberg.default_location_prefix;"
