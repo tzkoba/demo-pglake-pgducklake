@@ -22,7 +22,7 @@ poc/pg-lake/
 ├── sql/
 │   ├── flush_buffer_to_iceberg.sql
 │   └── measure_single_inserts.sql
-├── secrets/                 # gcp-sa.json を配置（gitignore）
+├── secrets/                 # 参考用 gcp-sa.json（gitignore）。検証済み認証は HMAC
 ├── pg-lake-repl/            # streaming replica 用の別 Compose（本体とは同時起動可）
 └── docs/
     ├── scenarios.md              # 手順書（上から実行）
@@ -45,8 +45,7 @@ task build:local
 
 ```bash
 cp .env.example .env
-# GCS_LOCATION_PREFIX を編集
-# secrets/gcp-sa.json を配置
+# GCS_LOCATION_PREFIX と GCS HMAC（GCS_KEY_ID / GCS_SECRET）を編集
 docker compose up -d
 ```
 
@@ -65,6 +64,6 @@ docker compose exec -T pg_lake-postgres psql -U postgres -f /sql/measure_single_
 | [docs/data-model.md](docs/data-model.md) | テーブル / View / flush / VACUUM の定義（解説。ここでは実行しない） |
 | [docs/streaming-replication.md](docs/streaming-replication.md) | streaming replication と standby からの Iceberg 読み（解説） |
 | [pg-lake-repl/](pg-lake-repl/README.md) | 本体とは別 Compose で primary / standby を組む検証 |
-| [docs/setup-gcp-sa.md](docs/setup-gcp-sa.md) | `secrets/gcp-sa.json` の作成手順 |
+| [docs/setup-gcp-sa.md](docs/setup-gcp-sa.md) | SA JSON の作成手順（未検証・参考） |
 | [sql/flush_buffer_to_iceberg.sql](sql/flush_buffer_to_iceberg.sql) | バッファ → Iceberg 移送関数 |
 | [sql/measure_single_inserts.sql](sql/measure_single_inserts.sql) | 1 件ずつ INSERT の平均レイテンシ測定 |

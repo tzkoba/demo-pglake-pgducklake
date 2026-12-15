@@ -123,7 +123,7 @@ WAL 上は Heap の増減とカタログ更新が一つのコミットなので�
 
 ```mermaid
 flowchart LR
-  Env["Compose env / secrets/gcp-sa.json"]
+  Env["Compose env（GCS HMAC）"]
   Entrypoint["entrypoint-pgduck-server.sh"]
   DuckSecret["DuckDB CREATE SECRET"]
   PG["PostgreSQL"]
@@ -133,13 +133,13 @@ flowchart LR
   PG -.->|"認証を保持しない"| DuckSecret
 ```
 
-- 既定: `GOOGLE_APPLICATION_CREDENTIALS` でマウントした SA JSON（ADC / `credential_chain`）
-- 任意: `GCS_KEY_ID` と `GCS_SECRET`（HMAC）。entrypoint が `/tmp` に `CREATE SECRET` を書き、
+- 検証できた認証: `GCS_KEY_ID` と `GCS_SECRET`（GCS HMAC）。entrypoint が `/tmp` に `CREATE SECRET` を書き、
   `pgduck_server --init_file_path` が実行する
+- SA JSON / ADC（`credential_chain`）は未検証（おそらく pg_lake 側の問題）。参考として残している。HMAC 未設定時のフォールバック先
 - 実体は `pgduck_server` のメモリと、DuckDB のローカル DB（既定 `~/.pglake/pgduck_server.db`）
 
 したがって primary の WAL を追っても、standby の Postgres に HMAC や SA JSON は出ない。
-standby で Iceberg を読むには、**そのホストの `pgduck_server` に同じ ADC JSON か HMAC env を置く。**
+standby で Iceberg を読むには、**そのホストの `pgduck_server` に同じ HMAC（`GCS_KEY_ID` / `GCS_SECRET`）を置く。**
 
 `GCS_LOCATION_PREFIX`（`pg_lake_iceberg.default_location_prefix`）は `postgresql.conf` に入る。
 新規テーブルの置き場所であり、認証情報ではない。

@@ -1,5 +1,7 @@
 # secrets/gcp-sa.json の作成手順
 
+この JSON / ADC（`credential_chain`）経路は未検証である（おそらく pg_lake 側の問題）。参考として残す。この検証構成で必須なのは `.env` の GCS HMAC（`GCS_KEY_ID` / `GCS_SECRET`）である。
+
 本書は `poc/pg-lake/secrets/gcp-sa.json` を Google Cloud コンソールで用意する手順である。  
 前提: **GCS バケットは作成済み**で、**サービスアカウントは未作成**。
 
@@ -97,4 +99,4 @@ python3 -c "import json; d=json.load(open('secrets/gcp-sa.json')); print(d.get('
 
 このファイルは gitignore 対象である。コミットしない。
 
-HMAC（`.env` の `GCS_KEY_ID` / `GCS_SECRET`）は任意である。ADC JSON があれば通常は不要。
+HMAC（`.env` の `GCS_KEY_ID` / `GCS_SECRET`）が、この検証構成では必須である。上の JSON / ADC は未検証（おそらく pg_lake 側の問題）で、参考として残している。
