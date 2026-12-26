@@ -26,6 +26,8 @@ standby で pg_lake を使い、GCS 上の Iceberg テーブルを **読むこ�
 
 書き込みは primary → GCS とカタログ更新まで行い、standby は WAL でカタログを追って同じ GCS を読む。
 
+旧 primary を止めてから standby を昇格する（クリーンフェイルオーバー）は、同じ Iceberg `location` の書き手を交代するだけである。公式の「二系統書き」禁止には当たらない。手順は [pg-lake-repl/docs/scenarios.md](../pg-lake-repl/docs/scenarios.md) の R5。`CALL lake_table.finish_postgres_recovery();` は使わない。R5 のあとで旧 `primary-postgres` を `start` / `up -d` しても standby にはならない（同シナリオの注意）。
+
 ---
 
 ## 2. 構成図
@@ -207,7 +209,7 @@ Unix ソケットで **同じマシン** にプロセスが要る。この PoC �
 - カタログは Postgres 内蔵（`catalog = 'postgres'`）。外部 REST Catalog は使わない
 - 認証の正は `pgduck_server`。HMAC を使う場合も Postgres 表には入れない
 - 本体 scenarios は single-node の読み書き・flush・View・compaction まで。replication は非目的
-- replica 用 compose は [`pg-lake-repl/`](../pg-lake-repl/README.md)。primary / standby それぞれに Postgres と `pgduck_server`、同じ GCS 認証、別 GCS prefix、primary だけの cron 実行、という分担にする
+- replica 用 compose は [`pg-lake-repl/`](../pg-lake-repl/README.md)。primary / standby それぞれに Postgres と `pgduck_server`、同じ GCS 認証、別 GCS prefix、primary だけの cron 実行、という分担にする。クリーンフェイルオーバーは R5（旧 primary は止めたまま）
 
 ## 参考
 
