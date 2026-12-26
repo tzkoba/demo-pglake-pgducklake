@@ -24,6 +24,7 @@
 - S3 Tables / BigQuery Managed Iceberg など **外部 REST Catalog** との同期。pg_lake 3.5 で Lakekeeper / Nessie 読み取りと vended credentials は入ったが、本 PoC では扱わない（Postgres 内部カタログ + GCS のまま）
 - Spark / Athena / BigQuery など他エンジンからの同一カタログ参照
 - streaming replication / HA。本手順では組まない。解説は [streaming-replication.md](streaming-replication.md)。Compose は [pg-lake-repl](../pg-lake-repl/README.md)
+- 物理バックアップ、バックアップ時点へのリストア、PITR。本手順では組まない。Compose は [pg-lake-backup](../pg-lake-backup/README.md)
 - 本番向け性能チューニングやコンパクション運用の最適化
 
 ---
@@ -1125,3 +1126,4 @@ HMAC 経由でオブジェクトストアに出ている場合、3.5.5 以降は
 - [pg_lake Docker README](https://github.com/Snowflake-Labs/pg_lake/blob/main/docker/README.md)
 - [streaming replication と standby からの Iceberg 読み](streaming-replication.md)
 - [pg-lake-repl Compose](../pg-lake-repl/README.md)
+- [pg-lake-backup Compose](../pg-lake-backup/README.md)
